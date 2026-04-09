@@ -12,6 +12,7 @@
 import UIKit
 import FirebaseCrashlytics
 import FirebaseAnalytics
+import FirebaseRemoteConfig
 
 class ViewController: UIViewController {
 
@@ -31,6 +32,27 @@ class ViewController: UIViewController {
         return sv
     }()
 
+    /// Label affichant la valeur Remote Config en temps réel
+    private let remoteConfigValueLabel: UILabel = {
+        let label = UILabel()
+        label.font = .monospacedSystemFont(ofSize: 28, weight: .bold)
+        label.textAlignment = .center
+        label.textColor = .systemTeal
+        label.text = "—"
+        return label
+    }()
+
+    /// Référence Remote Config
+    private lazy var remoteConfig: RemoteConfig = {
+        let config = RemoteConfig.remoteConfig()
+        let settings = RemoteConfigSettings()
+        settings.minimumFetchInterval = 0   // Dev mode : pas de cache
+        config.configSettings = settings
+        // Valeur par défaut locale
+        config.setDefaults(["max_retry_nfc": NSNumber(value: 3)])
+        return config
+    }()
+
     // MARK: - Lifecycle
 
     override func viewDidLoad() {
@@ -38,6 +60,7 @@ class ViewController: UIViewController {
         title = "🔥 Crashlytics Demo"
         view.backgroundColor = UIColor.systemBackground
         setupUI()
+        fetchRemoteConfig()
     }
 
     // MARK: - UI Building
@@ -112,7 +135,63 @@ class ViewController: UIViewController {
             ]
         )
 
-        // ── Section 6 : Crash ──
+        // ── Section 6 : Remote Config ──
+        buildSection(
+            title: "🎛️ Remote Config",
+            color: .systemTeal,
+            buttons: [
+                ("Fetch Remote Config", #selector(refreshRemoteConfig))
+            ]
+        )
+
+        // Affichage de la valeur courante
+        let rcCard = UIView()
+        rcCard.backgroundColor = UIColor.systemTeal.withAlphaComponent(0.08)
+        rcCard.layer.cornerRadius = 12
+        rcCard.translatesAutoresizingMaskIntoConstraints = false
+
+        let rcTitle = UILabel()
+        rcTitle.text = "max_retry_nfc"
+        rcTitle.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        rcTitle.textColor = .secondaryLabel
+        rcTitle.textAlignment = .center
+        rcTitle.translatesAutoresizingMaskIntoConstraints = false
+
+        remoteConfigValueLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let rcSourceLabel = UILabel()
+        rcSourceLabel.tag = 999
+        rcSourceLabel.font = .systemFont(ofSize: 11)
+        rcSourceLabel.textColor = .tertiaryLabel
+        rcSourceLabel.textAlignment = .center
+        rcSourceLabel.text = "source: —"
+        rcSourceLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        rcCard.addSubview(rcTitle)
+        rcCard.addSubview(remoteConfigValueLabel)
+        rcCard.addSubview(rcSourceLabel)
+
+        NSLayoutConstraint.activate([
+            rcTitle.topAnchor.constraint(equalTo: rcCard.topAnchor, constant: 12),
+            rcTitle.centerXAnchor.constraint(equalTo: rcCard.centerXAnchor),
+
+            remoteConfigValueLabel.topAnchor.constraint(equalTo: rcTitle.bottomAnchor, constant: 4),
+            remoteConfigValueLabel.centerXAnchor.constraint(equalTo: rcCard.centerXAnchor),
+
+            rcSourceLabel.topAnchor.constraint(equalTo: remoteConfigValueLabel.bottomAnchor, constant: 4),
+            rcSourceLabel.centerXAnchor.constraint(equalTo: rcCard.centerXAnchor),
+            rcSourceLabel.bottomAnchor.constraint(equalTo: rcCard.bottomAnchor, constant: -12)
+        ])
+
+        contentStack.addArrangedSubview(rcCard)
+
+        let sep = UIView()
+        sep.backgroundColor = .separator
+        sep.heightAnchor.constraint(equalToConstant: 1).isActive = true
+        contentStack.addArrangedSubview(sep)
+        contentStack.setCustomSpacing(20, after: sep)
+
+        // ── Section 7 : Crash ──
         buildSection(
             title: "💥 Crash",
             color: .systemRed,
@@ -239,6 +318,64 @@ class ViewController: UIViewController {
         )
         Crashlytics.crashlytics().record(error: error)
         showToast("✅ Non-fatal enregistré : NFC timeout (code 408)")
+    }
+
+    // MARK: - 🎛️ Remote Config
+
+    /// Fetch et activation au lancement
+    private func fetchRemoteConfig() {
+        remoteConfig.fetchAndActivate { [weak self] status, error in
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                if let error = error {
+                    self.showToast("❌ Remote Config erreur : \(error.localizedDescription)")
+                }
+                self.updateRemoteConfigUI()
+            }
+        }
+    }
+
+    /// Refresh manuel via bouton
+    @objc private func refreshRemoteConfig() {
+        remoteConfig.fetchAndActivate { [weak self] status, error in
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                if let error = error {
+                    self.showToast("❌ Erreur : \(error.localizedDescription)")
+                    return
+                }
+                self.updateRemoteConfigUI()
+                let statusText: String
+                switch status {
+                case .successFetchedFromRemote:
+                    statusText = "fetched from remote"
+                case .successUsingPreFetchedData:
+                    statusText = "using pre-fetched data"
+                default:
+                    statusText = "error"
+                }
+                self.showToast("✅ Remote Config : \(statusText)")
+            }
+        }
+    }
+
+    /// Met à jour le label avec la valeur courante
+    private func updateRemoteConfigUI() {
+        let value = remoteConfig.configValue(forKey: "max_retry_nfc")
+        remoteConfigValueLabel.text = "\(value.numberValue.intValue)"
+
+        let sourceText: String
+        switch value.source {
+        case .remote:  sourceText = "source: remote 🟢"
+        case .default: sourceText = "source: default (local) 🟡"
+        case .static:  sourceText = "source: static ⚪"
+        @unknown default: sourceText = "source: unknown"
+        }
+
+        // Met à jour le label source via son tag
+        if let sourceLabel = view.viewWithTag(999) as? UILabel {
+            sourceLabel.text = sourceText
+        }
     }
 
     // MARK: - 💥 Crash

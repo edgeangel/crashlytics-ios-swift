@@ -2,7 +2,7 @@
 
 # Firebase Crashlytics, iOS Swift
 
-Application iOS Swift de démonstration pour la formation Firebase Crashlytics.
+Application iOS Swift de démonstration pour Firebase Crashlytics.
 
 ## Fonctionnalités
 
