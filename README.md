@@ -20,7 +20,7 @@ Application iOS Swift de démonstration pour Firebase Crashlytics.
 2. Enregistrer une app iOS et télécharger `GoogleService-Info.plist`
 3. Remplacer le fichier `GoogleService-Info.plist` existant par le vôtre
 4. Ouvrir `formation-crashlytics.xcodeproj` dans Xcode
-5. Builder et lancer sur un appareil physique (Crashlytics nécessite un device réel)
+5. Builder et lancer sur un appareil physique ou un simulateur iOS
 
 ### Cloud Function (optionnel)
 
